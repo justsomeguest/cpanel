@@ -1,5 +1,7 @@
 node_modules/
 public/*
 !public/screenshot.png
+!public/web/
+!public/web/**
 .wrangler/
 .dev.vars

@@ -163,6 +163,7 @@ const html = `<!doctype html>
         <a class="brand" href="/" aria-label="CPanel home"><img src="/logo.png" alt=""><span>CPanel</span></a>
         <nav class="topnav" aria-label="Main navigation">
             <a href="#overview">Overview</a><a href="#panel">The panel</a><a href="#get-started">Get started</a>
+            <a href="/web">Web dashboard</a>
             <a class="raw-link" href="/raw" target="_blank" rel="noreferrer">Raw source <span>↗</span></a>
         </nav>
     </header>
@@ -309,7 +310,7 @@ end)</code></pre>
             <div class="note-callout"><div class="raw-symbol">!</div><div><strong>CPanel cannot control players who have not loaded a script containing its client.</strong><p>It does not automatically connect to every player in a Roblox server. Participants register when their client connects, and actions are processed by the receiving client's CPanel instance.</p></div></div>
         </section>
     </main>
-    <footer class="footer"><a class="footer-brand" href="/"><img src="/logo.png" alt=""> CPanel</a><span>A centralized Roblox control panel.</span><a href="/raw">Raw source ↗</a></footer>
+    <footer class="footer"><a class="footer-brand" href="/"><img src="/logo.png" alt=""> CPanel</a><span>A centralized Roblox control panel.</span><a href="/web">Web dashboard</a><a href="/raw">Raw source ↗</a></footer>
     <script>
         const tabs = document.querySelectorAll(".tab");
         const panels = document.querySelectorAll(".tab-panel");
