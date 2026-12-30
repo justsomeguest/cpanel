@@ -1,7 +1,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-const url = "https://raw.githubusercontent.com/JustSomeGuest/Scripts/Main/Utilities/CPanel/Logo.png";
+const url = "https://raw.githubusercontent.com/justsomeguest/rbxscriptz/main/public/raw/Utilities/CPanel/Logo.png";
 const destination = path.join(__dirname, "..", "public", "logo.png");
 
 async function main() {
