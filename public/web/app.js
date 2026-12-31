@@ -495,6 +495,9 @@ function makeCard(pane, spec) {
     if (spec.secondary) {
         buttonRow.append(actionButton(pane, spec.secondary.label, spec.secondary.action, spec.build, "ghost"));
     }
+    for (const extra of spec.extras || []) {
+        buttonRow.append(actionButton(pane, extra.label, extra.action, extra.build || spec.build, "ghost"));
+    }
     card.append(buttonRow);
     return card;
 }
@@ -507,26 +510,172 @@ function mountCards(containerId, pane, specs) {
     }
 }
 
-function mountEffects(containerId, pane, defs) {
-    const container = $(containerId);
-    container.replaceChildren();
+function hexToRgb(id) {
+    const hex = String($(id).value || "#ffffff").replace("#", "").trim();
+    const value = Number.parseInt(hex, 16);
+    if (!Number.isFinite(value)) return { r: 255, g: 255, b: 255 };
+    return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
+}
 
-    for (const group of defs) {
-        const card = el("div", { class: "card" });
-        card.append(el("h3", { text: group.title }));
-        if (group.hint) card.append(el("p", { class: "hint-text", text: group.hint }));
+function mountVisualPane() {
+    mountCards("cards-visual", "visual", [
+        {
+            title: "Screen flash",
+            hint: "A full-screen white flash that fades out.",
+            action: "screen_flash",
+            label: "Flash",
+        },
+        {
+            title: "Blur",
+            hint: "Blurs their screen for a few seconds.",
+            controls: [controlSlider("c-blur", "Intensity", 1, 56, 1, 24)],
+            build: () => ({ intensity: Math.round(parseFloat($("c-blur").value)) || 24 }),
+            action: "blur",
+            label: "Blur",
+        },
+        {
+            title: "Grayscale",
+            hint: "Removes all color from their screen.",
+            action: "grayscale",
+            label: "Apply",
+        },
+        {
+            title: "Invert colors",
+            hint: "Inverts the colors on their screen.",
+            action: "invert_colors",
+            label: "Apply",
+        },
+        {
+            title: "Color effect",
+            hint: "Tints their whole screen with a color.",
+            controls: [controlColor("c-colorfx", "Tint", "#ffffff")],
+            build: () => hexToRgb("c-colorfx"),
+            action: "color_effect",
+            label: "Apply",
+        },
+        {
+            title: "Screen tint",
+            hint: "A colored overlay over their screen.",
+            controls: [controlColor("c-tint", "Color", "#ff3c3c")],
+            build: () => hexToRgb("c-tint"),
+            action: "screen_tint",
+            label: "Tint",
+        },
+        {
+            title: "Field of view",
+            hint: "Widens or narrows their camera FOV, then restores it.",
+            controls: [controlSlider("c-fov", "Amount", 1, 80, 1, 30)],
+            build: () => ({ amount: Math.round(parseFloat($("c-fov").value)) || 30 }),
+            action: "fov_increase",
+            label: "Widen",
+            secondary: { action: "fov_decrease", label: "Narrow" },
+            extras: [{ label: "Reset", action: "fov_reset", build: () => ({}) }],
+        },
+        {
+            title: "Restore visual",
+            hint: "Removes every visual effect and restores the camera.",
+            action: "restore_visual",
+            label: "Restore",
+        },
+        {
+            title: "Status",
+            hint: "Asks the participant which effects are active.",
+            action: "query_effects",
+            label: "Refresh status",
+        },
+    ]);
+}
 
-        const list = el("div", { class: "chips" });
-        for (const effect of group.effects) {
-            const chip = el("button", { class: "chip", type: "button", text: effect.label });
-            chip.addEventListener("click", async () => {
-                await runAction(pane, group.action, { id: effect.id }, effect.label);
-            });
-            list.append(chip);
-        }
-        card.append(list);
-        container.append(card);
-    }
+function mountFunPane() {
+    mountCards("cards-fun", "fun", [
+        {
+            title: "Highlight",
+            hint: "Colors their character with a highlight for a few seconds.",
+            controls: [controlColor("c-hl", "Color", "#3c82ff")],
+            build: () => hexToRgb("c-hl"),
+            action: "highlight",
+            label: "Highlight",
+        },
+        {
+            title: "Outline",
+            hint: "Outline-only highlight around their character.",
+            controls: [controlColor("c-outline", "Color", "#ffffff")],
+            build: () => hexToRgb("c-outline"),
+            action: "outline",
+            label: "Outline",
+        },
+        {
+            title: "Sparkles",
+            hint: "Particle emitter on their character.",
+            controls: [controlColor("c-spark", "Color", "#3c82ff")],
+            build: () => hexToRgb("c-spark"),
+            action: "particle_effect",
+            label: "Sparkle",
+        },
+        {
+            title: "Nameplate",
+            hint: "Shows a plate above their head.",
+            controls: [controlText("c-nameplate", "Text", "CPanel", "Your text")],
+            build: () => ({ text: $("c-nameplate").value.trim() || "CPanel" }),
+            action: "nameplate",
+            label: "Show nameplate",
+        },
+        {
+            title: "Overhead notification",
+            hint: "A pulsing message above their head.",
+            controls: [controlText("c-overhead", "Text", "CPanel was here!", "Your text")],
+            build: () => ({ text: $("c-overhead").value.trim() || "CPanel was here!" }),
+            action: "overhead_notify",
+            label: "Show",
+        },
+        {
+            title: "Confetti",
+            hint: "Falling confetti on their screen.",
+            action: "confetti",
+            label: "Confetti",
+        },
+        {
+            title: "Camera shake",
+            hint: "Shakes their camera for a few seconds.",
+            controls: [controlSlider("c-shake", "Intensity", 0.02, 1, 0.01, 0.15)],
+            build: () => ({ intensity: parseFloat($("c-shake").value) || 0.15 }),
+            action: "camera_shake",
+            label: "Shake",
+        },
+        {
+            title: "Camera zoom",
+            hint: "Zooms their camera all the way in and locks it.",
+            action: "camera_zoom",
+            label: "Zoom in",
+        },
+        {
+            title: "Lighting mood",
+            hint: "Colored lighting with bloom for a few seconds.",
+            controls: [controlColor("c-light", "Color", "#ffd296")],
+            build: () => hexToRgb("c-light"),
+            action: "lighting_effect",
+            label: "Apply",
+        },
+        {
+            title: "Distortion",
+            hint: "Pulsing color distortion on their screen.",
+            action: "distortion",
+            label: "Distort",
+        },
+        {
+            title: "Vignette",
+            hint: "Dark vignette around their screen edges.",
+            action: "vignette",
+            label: "Vignette",
+        },
+        {
+            title: "Stop effects",
+            hint: "Stops everything, or restores the defaults.",
+            action: "stop_all_effects",
+            label: "Stop all",
+            secondary: { action: "restore_default_effects", label: "Restore defaults" },
+        },
+    ]);
 }
 
 function mountAudioPane() {
@@ -668,96 +817,9 @@ function mountPanes() {
 
     mountAudioPane();
 
-    mountEffects("cards-visual", "visual", [
-        {
-            title: "Skybox",
-            hint: "Preset skies applied on the participant client.",
-            action: "skybox",
-            effects: [
-                { id: "nebula", label: "Nebula" },
-                { id: "sunset", label: "Sunset" },
-                { id: "night", label: "Night" },
-                { id: "day", label: "Day" },
-                { id: "space", label: "Space" },
-            ],
-        },
-        {
-            title: "Particles",
-            action: "particles",
-            effects: [
-                { id: "snow", label: "Snow" },
-                { id: "rain", label: "Rain" },
-                { id: "embers", label: "Embers" },
-                { id: "confetti", label: "Confetti" },
-                { id: "bubbles", label: "Bubbles" },
-            ],
-        },
-        {
-            title: "Ambience",
-            action: "ambience",
-            effects: [
-                { id: "fog", label: "Fog" },
-                { id: "clear", label: "Clear" },
-                { id: "storm", label: "Storm" },
-                { id: "heat", label: "Heat wave" },
-            ],
-        },
-        {
-            title: "Lighting",
-            action: "lighting",
-            effects: [
-                { id: "bright", label: "Bright" },
-                { id: "dim", label: "Dim" },
-                { id: "night", label: "Midnight" },
-                { id: "neon", label: "Neon" },
-            ],
-        },
-        {
-            title: "Restore",
-            hint: "Puts every visual back to the default.",
-            action: "restore_default_effects",
-            effects: [
-                { id: "", label: "Restore defaults" },
-            ],
-        },
-    ]);
+    mountVisualPane();
 
-    mountEffects("cards-fun", "fun", [
-        {
-            title: "Spin",
-            action: "fun_spin",
-            effects: [
-                { id: "slow", label: "Slow" },
-                { id: "fast", label: "Fast" },
-                { id: "chaos", label: "Chaos" },
-            ],
-        },
-        {
-            title: "Bounce",
-            action: "fun_bounce",
-            effects: [
-                { id: "low", label: "Low" },
-                { id: "high", label: "High" },
-                { id: "moon", label: "Moon gravity" },
-            ],
-        },
-        {
-            title: "Confusion",
-            action: "fun_confusion",
-            effects: [
-                { id: "mild", label: "Mild" },
-                { id: "strong", label: "Strong" },
-            ],
-        },
-        {
-            title: "Ragdoll",
-            action: "fun_ragdoll",
-            effects: [
-                { id: "on", label: "Ragdoll" },
-                { id: "off", label: "Stand up" },
-            ],
-        },
-    ]);
+    mountFunPane();
 }
 
 // ---- settings / session -------------------------------------------------
