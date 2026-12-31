@@ -316,6 +316,40 @@ function participantLabel(entry) {
         : entry.username || String(entry.userId || "unknown");
 }
 
+// A browser cannot teleport you itself - it can only hand the join request to
+// the Roblox app through its protocol handler, which is what this link does.
+function robloxJoinUrl(entry) {
+    const placeId = Number.parseInt(entry.placeId, 10) || 0;
+    const jobId = String(entry.jobId || "").trim();
+    if (!placeId) return "";
+    if (jobId) {
+        return "https://www.roblox.com/games/start?placeId=" + placeId + "&gameInstanceId=" + encodeURIComponent(jobId);
+    }
+    return "https://www.roblox.com/games/" + placeId;
+}
+
+function openRobloxServer(entry) {
+    const url = robloxJoinUrl(entry);
+    if (!url) {
+        toast("warn", "Nothing to join", "This participant is not reporting a place id.");
+        return;
+    }
+    const opened = window.open(url, "_blank");
+    if (!opened) {
+        toast("warn", "Popup blocked", "Your browser blocked the new tab - allow popups for this site.");
+        return;
+    }
+    toast(
+        "info",
+        "Joining " + participantLabel(entry) + "…",
+        jobIdLabel(entry) + "A new tab opened; Roblox should launch and drop you into their server."
+    );
+}
+
+function jobIdLabel(entry) {
+    return entry.jobId ? "Server " + String(entry.jobId).slice(0, 8) + "… " : "";
+}
+
 function renderParticipants() {
     const query = (els.search.value || "").trim().toLowerCase();
     els.participants.replaceChildren();
@@ -360,6 +394,14 @@ function renderParticipants() {
             item.append(el("i", { class: "tag", text: "dev" }));
         }
 
+        const joinBtn = el("button", { class: "joinbtn", type: "button", text: "Join" });
+        joinBtn.title = "Open Roblox and join their server";
+        joinBtn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            openRobloxServer(entry);
+        });
+        item.append(joinBtn);
+
         item.addEventListener("click", () => {
             state.selected = entry;
             renderParticipants();
@@ -401,7 +443,10 @@ function renderSelection() {
     if (target.role === "developer") badges.append(el("i", { class: "badge", text: "developer" }));
     if (target.ackMs || target.rtt) badges.append(el("i", { class: "badge", text: (target.ackMs || target.rtt) + "ms" }));
 
-    els.selection.replaceChildren(avatar, info, badges);
+    const joinBtn = el("button", { class: "button ghost", type: "button", text: "Join their server" });
+    joinBtn.addEventListener("click", () => openRobloxServer(target));
+
+    els.selection.replaceChildren(avatar, info, badges, joinBtn);
 }
 
 // ---- action plumbing ----------------------------------------------------
