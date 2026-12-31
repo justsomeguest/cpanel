@@ -37,7 +37,6 @@ const state = {
     selected: null,
     lastRefresh: 0,
     connected: false,
-    bring: null,
 };
 
 const SETTINGS_KEY = "cpanel.web.settings";
@@ -128,15 +127,6 @@ function saveIdentity(username, userId) {
     return identity;
 }
 
-// Fills the Bring fields from whatever identity this tab / session already
-// knows, so the user never has to type it again.
-function applyIdentityToBring(identity) {
-    const bring = state.bring;
-    if (!bring || !identity) return;
-    if (!bring.username.get() && identity.username) bring.username.set(identity.username);
-    if (!bring.userId.get() && identity.userId) bring.userId.set(identity.userId);
-}
-
 function applyTheme(name) {
     const themes = ["", "midnight", "amethyst", "crimson", "emerald", "ocean", "oled", "minimal"];
     const map = {
@@ -220,7 +210,6 @@ async function doConnect() {
 
     writeJson(LOGIN_KEY, loginPayload());
     saveIdentity(els.fUser.value.trim(), userId);
-    applyIdentityToBring(readIdentity());
 
     startClient({ url, token, userId, username: els.fUser.value.trim() || "web" });
 }
@@ -558,19 +547,6 @@ function mountEffects(containerId, pane, defs) {
 }
 
 function mountPanes() {
-    const identity = readIdentity() || { username: "", userId: 0 };
-    const bringControls = {
-        username: controlText("c-bring-user", "Your Roblox username", identity.username, "YourUsername"),
-        userId: controlNumber("c-bring-uid", "Or user id (auto)", identity.userId),
-    };
-
-    // Keep the identity in this tab in sync as soon as it is typed anywhere.
-    const persistBringIdentity = () => saveIdentity(bringControls.username.get(), bringControls.userId.get());
-    bringControls.username.node.querySelector("input").addEventListener("change", persistBringIdentity);
-    bringControls.userId.node.querySelector("input").addEventListener("change", persistBringIdentity);
-    state.bring = bringControls;
-    applyIdentityToBring(readIdentity());
-
     mountCards("cards-quick", "dashboard", [
         {
             title: "Kick",
@@ -588,20 +564,18 @@ function mountPanes() {
         },
         {
             title: "Bring",
-            hint: "Web clients have no character, so the participant looks your username up in its own server and walks over. It defaults to who you connected as - only override the fields to bring someone else.",
-            controls: [bringControls.username, bringControls.userId],
+            hint: "Web clients have no character, so the participant looks your username up in its own server and walks over. It uses the Roblox identity you connected as.",
             build: () => {
                 const identity = readIdentity() || {};
                 const profile = (state.client && state.client.profile) || {};
                 const profileName = profile.username && profile.username !== "web" ? profile.username : "";
-                const username = bringControls.username.get() || identity.username || profileName;
-                const userId = bringControls.userId.get() || identity.userId || Number(profile.userId) || 0;
+                const username = identity.username || profileName;
+                const userId = identity.userId || Number(profile.userId) || 0;
                 if (!username && !userId) {
-                    toast("warn", "Who are you?", "Enter your Roblox username (or user id) so the participant can find you.");
+                    toast("warn", "No identity", "Set your Roblox username (or user id) on the login screen so the participant can find you.");
                     return false;
                 }
                 saveIdentity(username, userId);
-                applyIdentityToBring({ username, userId });
                 return { username: username || undefined, userId: userId || undefined };
             },
             action: "bring",
