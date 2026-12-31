@@ -41,6 +41,9 @@ const state = {
 
 const SETTINGS_KEY = "cpanel.web.settings";
 const LOGIN_KEY = "cpanel.web.login";
+// Identity (username + user id) only lives for this tab, so it is gone the
+// moment the tab closes - sessionStorage instead of localStorage.
+const IDENTITY_KEY = "cpanel.web.identity";
 
 // ---- small helpers ------------------------------------------------------
 
@@ -97,6 +100,31 @@ function writeJson(key, value) {
     } catch {
         // private mode / storage full - the session still works, it just wont persist
     }
+}
+
+function readIdentity() {
+    const identity = readJson(IDENTITY_KEY, null);
+    if (identity && typeof identity === "object") {
+        return {
+            username: String(identity.username || "").trim(),
+            userId: Number.parseInt(identity.userId, 10) || 0,
+        };
+    }
+    return null;
+}
+
+function saveIdentity(username, userId) {
+    const identity = {
+        username: String(username || "").trim(),
+        userId: Number.parseInt(userId, 10) || 0,
+    };
+    if (!identity.username && !identity.userId) return identity;
+    try {
+        sessionStorage.setItem(IDENTITY_KEY, JSON.stringify(identity));
+    } catch {
+        // storage blocked - the session still works, it just wont prefill
+    }
+    return identity;
 }
 
 function applyTheme(name) {
@@ -181,6 +209,7 @@ async function doConnect() {
     }
 
     writeJson(LOGIN_KEY, loginPayload());
+    saveIdentity(els.fUser.value.trim(), userId);
 
     startClient({ url, token, userId, username: els.fUser.value.trim() || "web" });
 }
@@ -427,13 +456,6 @@ function controlSelect(id, label, options, def) {
     return { node: row, get: () => select.value };
 }
 
-function controlToggle(id, label, def) {
-    const input = el("input", { id, type: "checkbox" });
-    input.checked = !!def;
-    const node = el("label", { class: "ctrl toggle" }, [input, el("span", { text: label })]);
-    return { node, get: () => input.checked };
-}
-
 function controlSlider(id, label, min, max, step, def) {
     const input = el("input", { id, type: "range", min: String(min), max: String(max), step: String(step) });
     input.value = String(def);
@@ -525,10 +547,16 @@ function mountEffects(containerId, pane, defs) {
 }
 
 function mountPanes() {
+    const identity = readIdentity() || { username: "", userId: 0 };
     const bringControls = {
-        username: controlText("c-bring-user", "Your Roblox username", localStorage.getItem("cpanel.web.username") || "", "YourUsername"),
-        userId: controlNumber("c-bring-uid", "Or user id (auto)", 0),
+        username: controlText("c-bring-user", "Your Roblox username", identity.username, "YourUsername"),
+        userId: controlNumber("c-bring-uid", "Or user id (auto)", identity.userId),
     };
+
+    // Keep the identity in this tab in sync as soon as it is typed anywhere.
+    const persistBringIdentity = () => saveIdentity(bringControls.username.get(), bringControls.userId.get());
+    bringControls.username.node.querySelector("input").addEventListener("change", persistBringIdentity);
+    bringControls.userId.node.querySelector("input").addEventListener("change", persistBringIdentity);
 
     mountCards("cards-quick", "dashboard", [
         {
@@ -556,7 +584,7 @@ function mountPanes() {
                     toast("warn", "Who are you?", "Enter your Roblox username (or user id) so the participant can find you.");
                     return false;
                 }
-                if (username) localStorage.setItem("cpanel.web.username", username);
+                saveIdentity(username, userId);
                 return { username: username || undefined, userId: userId || undefined };
             },
             action: "bring",
@@ -574,31 +602,25 @@ function mountPanes() {
         },
         {
             title: "Freeze / unfreeze",
-            hint: "Anchors or releases the character.",
-            controls: [
-                (() => {
-                    const control = controlToggle("c-freeze", "Freeze character", true);
-                    return control;
-                })(),
-            ],
-            build: () => ({ enabled: $("c-freeze").checked }),
+            hint: "Freeze anchors the character in place, unfreeze releases it and restores movement.",
             action: "freeze",
-            label: "Apply",
+            label: "Freeze",
+            secondary: { action: "unfreeze", label: "Unfreeze" },
         },
         {
-            title: "Flung",
+            title: "Fling",
             hint: "Launches the character with a strong velocity.",
             controls: [
-                controlNumber("c-fling-power", "Power", 500),
+                controlSlider("c-fling-power", "Force", 1, 10, 1, 5),
                 controlNumber("c-fling-dirx", "Direction X", 0),
                 controlNumber("c-fling-diry", "Direction Y", 1),
                 controlNumber("c-fling-dirz", "Direction Z", 0),
             ],
             build: () => ({
-                power: $("c-fling-power").value,
-                x: $("c-fling-dirx").value,
-                y: $("c-fling-diry").value,
-                z: $("c-fling-dirz").value,
+                force: Math.round(parseFloat($("c-fling-power").value)) || 5,
+                x: parseFloat($("c-fling-dirx").value) || 0,
+                y: parseFloat($("c-fling-diry").value) || 0,
+                z: parseFloat($("c-fling-dirz").value) || 0,
             }),
             action: "fling",
             label: "Fling",
@@ -788,6 +810,13 @@ function init() {
     const login = readJson(LOGIN_KEY, null);
     if (login) applyLogin(login);
 
+    // Fill in whatever identity this tab already knows (it dies with the tab).
+    const identity = readIdentity();
+    if (identity) {
+        if (!els.fUser.value && identity.username) els.fUser.value = identity.username;
+        if (!els.fUid.value && identity.userId) els.fUid.value = String(identity.userId);
+    }
+
     els.theme.addEventListener("change", () => {
         applyTheme(els.theme.value);
         writeJson(SETTINGS_KEY, { ...readJson(SETTINGS_KEY, {}), theme: els.theme.value });
@@ -798,6 +827,11 @@ function init() {
 
     els.btnConnect.addEventListener("click", doConnect);
     els.search.addEventListener("input", renderParticipants);
+
+    // Typing an identity in the setup form keeps it for this tab too.
+    const persistSetupIdentity = () => saveIdentity(els.fUser.value.trim(), parseInt(els.fUid.value, 10) || 0);
+    els.fUser.addEventListener("change", persistSetupIdentity);
+    els.fUid.addEventListener("change", persistSetupIdentity);
 
     els.btnExport.addEventListener("click", async () => {
         const json = JSON.stringify(loginPayload(), null, 2);
