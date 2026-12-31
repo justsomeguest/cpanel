@@ -517,55 +517,89 @@ function hexToRgb(id) {
     return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
 }
 
+function controlSeconds(id, def) {
+    return controlNumber(id, "Seconds", def ?? 5);
+}
+
+function secondsValue(id, def) {
+    const value = parseFloat($(id).value);
+    if (!Number.isFinite(value) || value <= 0) return def ?? 5;
+    return Math.min(Math.max(value, 0.2), 120);
+}
+
 function mountVisualPane() {
     mountCards("cards-visual", "visual", [
         {
             title: "Screen flash",
             hint: "A full-screen white flash that fades out.",
+            controls: [controlSeconds("c-flash-dur", 0.6)],
+            build: () => ({ duration: secondsValue("c-flash-dur", 0.6) }),
             action: "screen_flash",
             label: "Flash",
         },
         {
             title: "Blur",
-            hint: "Blurs their screen for a few seconds.",
-            controls: [controlSlider("c-blur", "Intensity", 1, 56, 1, 24)],
-            build: () => ({ intensity: Math.round(parseFloat($("c-blur").value)) || 24 }),
+            hint: "Blurs their screen until the time runs out.",
+            controls: [
+                controlSlider("c-blur", "Intensity", 1, 56, 1, 24),
+                controlSeconds("c-blur-dur", 5),
+            ],
+            build: () => ({
+                intensity: Math.round(parseFloat($("c-blur").value)) || 24,
+                duration: secondsValue("c-blur-dur", 5),
+            }),
             action: "blur",
             label: "Blur",
         },
         {
             title: "Grayscale",
             hint: "Removes all color from their screen.",
+            controls: [controlSeconds("c-gray-dur", 5)],
+            build: () => ({ duration: secondsValue("c-gray-dur", 5) }),
             action: "grayscale",
             label: "Apply",
         },
         {
             title: "Invert colors",
             hint: "Inverts the colors on their screen.",
+            controls: [controlSeconds("c-invert-dur", 5)],
+            build: () => ({ duration: secondsValue("c-invert-dur", 5) }),
             action: "invert_colors",
             label: "Apply",
         },
         {
             title: "Color effect",
             hint: "Tints their whole screen with a color.",
-            controls: [controlColor("c-colorfx", "Tint", "#ffffff")],
-            build: () => hexToRgb("c-colorfx"),
+            controls: [
+                controlColor("c-colorfx", "Tint", "#ffffff"),
+                controlSeconds("c-colorfx-dur", 5),
+            ],
+            build: () => ({ ...hexToRgb("c-colorfx"), duration: secondsValue("c-colorfx-dur", 5) }),
             action: "color_effect",
             label: "Apply",
         },
         {
             title: "Screen tint",
             hint: "A colored overlay over their screen.",
-            controls: [controlColor("c-tint", "Color", "#ff3c3c")],
-            build: () => hexToRgb("c-tint"),
+            controls: [
+                controlColor("c-tint", "Color", "#ff3c3c"),
+                controlSeconds("c-tint-dur", 5),
+            ],
+            build: () => ({ ...hexToRgb("c-tint"), duration: secondsValue("c-tint-dur", 5) }),
             action: "screen_tint",
             label: "Tint",
         },
         {
             title: "Field of view",
-            hint: "Widens or narrows their camera FOV, then restores it.",
-            controls: [controlSlider("c-fov", "Amount", 1, 80, 1, 30)],
-            build: () => ({ amount: Math.round(parseFloat($("c-fov").value)) || 30 }),
+            hint: "Widens or narrows their camera FOV, then restores it when the time runs out.",
+            controls: [
+                controlSlider("c-fov", "Amount", 1, 80, 1, 30),
+                controlSeconds("c-fov-dur", 5),
+            ],
+            build: () => ({
+                amount: Math.round(parseFloat($("c-fov").value)) || 30,
+                duration: secondsValue("c-fov-dur", 5),
+            }),
             action: "fov_increase",
             label: "Widen",
             secondary: { action: "fov_decrease", label: "Narrow" },
@@ -590,81 +624,119 @@ function mountFunPane() {
     mountCards("cards-fun", "fun", [
         {
             title: "Highlight",
-            hint: "Colors their character with a highlight for a few seconds.",
-            controls: [controlColor("c-hl", "Color", "#3c82ff")],
-            build: () => hexToRgb("c-hl"),
+            hint: "Colors their character with a highlight.",
+            controls: [
+                controlColor("c-hl", "Color", "#3c82ff"),
+                controlSeconds("c-hl-dur", 5),
+            ],
+            build: () => ({ ...hexToRgb("c-hl"), duration: secondsValue("c-hl-dur", 5) }),
             action: "highlight",
             label: "Highlight",
         },
         {
             title: "Outline",
             hint: "Outline-only highlight around their character.",
-            controls: [controlColor("c-outline", "Color", "#ffffff")],
-            build: () => hexToRgb("c-outline"),
+            controls: [
+                controlColor("c-outline", "Color", "#ffffff"),
+                controlSeconds("c-outline-dur", 5),
+            ],
+            build: () => ({ ...hexToRgb("c-outline"), duration: secondsValue("c-outline-dur", 5) }),
             action: "outline",
             label: "Outline",
         },
         {
             title: "Sparkles",
             hint: "Particle emitter on their character.",
-            controls: [controlColor("c-spark", "Color", "#3c82ff")],
-            build: () => hexToRgb("c-spark"),
+            controls: [
+                controlColor("c-spark", "Color", "#3c82ff"),
+                controlSeconds("c-spark-dur", 5),
+            ],
+            build: () => ({ ...hexToRgb("c-spark"), duration: secondsValue("c-spark-dur", 5) }),
             action: "particle_effect",
             label: "Sparkle",
         },
         {
             title: "Nameplate",
             hint: "Shows a plate above their head.",
-            controls: [controlText("c-nameplate", "Text", "CPanel", "Your text")],
-            build: () => ({ text: $("c-nameplate").value.trim() || "CPanel" }),
+            controls: [
+                controlText("c-nameplate", "Text", "CPanel", "Your text"),
+                controlSeconds("c-nameplate-dur", 5),
+            ],
+            build: () => ({
+                text: $("c-nameplate").value.trim() || "CPanel",
+                duration: secondsValue("c-nameplate-dur", 5),
+            }),
             action: "nameplate",
             label: "Show nameplate",
         },
         {
             title: "Overhead notification",
             hint: "A pulsing message above their head.",
-            controls: [controlText("c-overhead", "Text", "CPanel was here!", "Your text")],
-            build: () => ({ text: $("c-overhead").value.trim() || "CPanel was here!" }),
+            controls: [
+                controlText("c-overhead", "Text", "CPanel was here!", "Your text"),
+                controlSeconds("c-overhead-dur", 5),
+            ],
+            build: () => ({
+                text: $("c-overhead").value.trim() || "CPanel was here!",
+                duration: secondsValue("c-overhead-dur", 5),
+            }),
             action: "overhead_notify",
             label: "Show",
         },
         {
             title: "Confetti",
             hint: "Falling confetti on their screen.",
+            controls: [controlSeconds("c-confetti-dur", 5)],
+            build: () => ({ duration: secondsValue("c-confetti-dur", 5) }),
             action: "confetti",
             label: "Confetti",
         },
         {
             title: "Camera shake",
-            hint: "Shakes their camera for a few seconds.",
-            controls: [controlSlider("c-shake", "Intensity", 0.02, 1, 0.01, 0.15)],
-            build: () => ({ intensity: parseFloat($("c-shake").value) || 0.15 }),
+            hint: "Shakes their camera until the time runs out.",
+            controls: [
+                controlSlider("c-shake", "Intensity", 0.02, 1, 0.01, 0.15),
+                controlSeconds("c-shake-dur", 5),
+            ],
+            build: () => ({
+                intensity: parseFloat($("c-shake").value) || 0.15,
+                duration: secondsValue("c-shake-dur", 5),
+            }),
             action: "camera_shake",
             label: "Shake",
         },
         {
             title: "Camera zoom",
             hint: "Zooms their camera all the way in and locks it.",
+            controls: [controlSeconds("c-zoom-dur", 5)],
+            build: () => ({ duration: secondsValue("c-zoom-dur", 5) }),
             action: "camera_zoom",
             label: "Zoom in",
         },
         {
             title: "Lighting mood",
-            hint: "Colored lighting with bloom for a few seconds.",
-            controls: [controlColor("c-light", "Color", "#ffd296")],
-            build: () => hexToRgb("c-light"),
+            hint: "Colored lighting with bloom.",
+            controls: [
+                controlColor("c-light", "Color", "#ffd296"),
+                controlSeconds("c-light-dur", 5),
+            ],
+            build: () => ({ ...hexToRgb("c-light"), duration: secondsValue("c-light-dur", 5) }),
             action: "lighting_effect",
             label: "Apply",
         },
         {
             title: "Distortion",
             hint: "Pulsing color distortion on their screen.",
+            controls: [controlSeconds("c-distort-dur", 5)],
+            build: () => ({ duration: secondsValue("c-distort-dur", 5) }),
             action: "distortion",
             label: "Distort",
         },
         {
             title: "Vignette",
             hint: "Dark vignette around their screen edges.",
+            controls: [controlSeconds("c-vignette-dur", 5)],
+            build: () => ({ duration: secondsValue("c-vignette-dur", 5) }),
             action: "vignette",
             label: "Vignette",
         },
