@@ -37,6 +37,7 @@ const state = {
     selected: null,
     lastRefresh: 0,
     connected: false,
+    bring: null,
 };
 
 const SETTINGS_KEY = "cpanel.web.settings";
@@ -127,6 +128,15 @@ function saveIdentity(username, userId) {
     return identity;
 }
 
+// Fills the Bring fields from whatever identity this tab / session already
+// knows, so the user never has to type it again.
+function applyIdentityToBring(identity) {
+    const bring = state.bring;
+    if (!bring || !identity) return;
+    if (!bring.username.get() && identity.username) bring.username.set(identity.username);
+    if (!bring.userId.get() && identity.userId) bring.userId.set(identity.userId);
+}
+
 function applyTheme(name) {
     const themes = ["", "midnight", "amethyst", "crimson", "emerald", "ocean", "oled", "minimal"];
     const map = {
@@ -210,6 +220,7 @@ async function doConnect() {
 
     writeJson(LOGIN_KEY, loginPayload());
     saveIdentity(els.fUser.value.trim(), userId);
+    applyIdentityToBring(readIdentity());
 
     startClient({ url, token, userId, username: els.fUser.value.trim() || "web" });
 }
@@ -433,14 +444,14 @@ async function runAction(pane, actionKey, args, label) {
 function controlNumber(id, label, def) {
     const input = el("input", { id, type: "number", value: String(def ?? 0) });
     const node = el("label", { class: "ctrl" }, [el("span", { text: label }), input]);
-    return { node, get: () => parseFloat(input.value) };
+    return { node, get: () => parseFloat(input.value), set: (value) => { input.value = String(value ?? 0); } };
 }
 
 function controlText(id, label, def, placeholder) {
     const input = el("input", { id, type: "text", value: def ? String(def) : "", placeholder: placeholder || "" });
     if (placeholder) input.placeholder = placeholder;
     const node = el("label", { class: "ctrl" }, [el("span", { text: label }), input]);
-    return { node, get: () => input.value.trim() };
+    return { node, get: () => input.value.trim(), set: (value) => { input.value = value ? String(value) : ""; } };
 }
 
 function controlSelect(id, label, options, def) {
@@ -557,6 +568,8 @@ function mountPanes() {
     const persistBringIdentity = () => saveIdentity(bringControls.username.get(), bringControls.userId.get());
     bringControls.username.node.querySelector("input").addEventListener("change", persistBringIdentity);
     bringControls.userId.node.querySelector("input").addEventListener("change", persistBringIdentity);
+    state.bring = bringControls;
+    applyIdentityToBring(readIdentity());
 
     mountCards("cards-quick", "dashboard", [
         {
@@ -575,21 +588,24 @@ function mountPanes() {
         },
         {
             title: "Bring",
-            hint: "Web clients have no character, so the participant looks your username up in its own server and walks over. You have to be in the same server.",
+            hint: "Web clients have no character, so the participant looks your username up in its own server and walks over. It defaults to who you connected as - only override the fields to bring someone else.",
             controls: [bringControls.username, bringControls.userId],
             build: () => {
-                const username = bringControls.username.get();
-                const userId = bringControls.userId.get();
+                const identity = readIdentity() || {};
+                const profile = (state.client && state.client.profile) || {};
+                const profileName = profile.username && profile.username !== "web" ? profile.username : "";
+                const username = bringControls.username.get() || identity.username || profileName;
+                const userId = bringControls.userId.get() || identity.userId || Number(profile.userId) || 0;
                 if (!username && !userId) {
                     toast("warn", "Who are you?", "Enter your Roblox username (or user id) so the participant can find you.");
                     return false;
                 }
                 saveIdentity(username, userId);
+                applyIdentityToBring({ username, userId });
                 return { username: username || undefined, userId: userId || undefined };
             },
             action: "bring",
             label: "Bring to me",
-            secondary: { action: "goto", label: "Go to them" },
         },
     ]);
 
@@ -624,12 +640,6 @@ function mountPanes() {
             }),
             action: "fling",
             label: "Fling",
-        },
-        {
-            title: "Goto",
-            hint: "Only useful from the executor client: it moves YOUR character. A browser has no character to move.",
-            action: "goto",
-            label: "Go to them",
         },
         {
             title: "Kill",
