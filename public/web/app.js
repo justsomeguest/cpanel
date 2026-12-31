@@ -443,19 +443,6 @@ function controlText(id, label, def, placeholder) {
     return { node, get: () => input.value.trim(), set: (value) => { input.value = value ? String(value) : ""; } };
 }
 
-function controlSelect(id, label, options, def) {
-    const select = el("select", { id });
-    for (const option of options) {
-        const value = typeof option === "string" ? option : option.value;
-        const text = typeof option === "string" ? option : option.label;
-        const node = el("option", { value, text });
-        if (value === def) node.selected = true;
-        select.append(node);
-    }
-    const row = el("label", { class: "ctrl" }, [el("span", { text: label }), select]);
-    return { node: row, get: () => select.value };
-}
-
 function controlSlider(id, label, min, max, step, def) {
     const input = el("input", { id, type: "range", min: String(min), max: String(max), step: String(step) });
     input.value = String(def);
@@ -473,6 +460,24 @@ function controlColor(id, label, def) {
     return { node, get: () => input.value };
 }
 
+function actionButton(pane, label, action, build, variant) {
+    const button = el("button", { class: "button " + (variant || "ghost"), type: "button", text: label });
+    button.addEventListener("click", async () => {
+        if (button.dataset.busy) return;
+        const args = build ? build() : {};
+        if (args === false) return;
+        button.dataset.busy = "1";
+        button.disabled = true;
+        try {
+            await runAction(pane, action, args, label);
+        } finally {
+            delete button.dataset.busy;
+            button.disabled = false;
+        }
+    });
+    return button;
+}
+
 function makeCard(pane, spec) {
     const card = el("div", { class: "card" });
     card.append(el("h3", { text: spec.title }));
@@ -486,16 +491,9 @@ function makeCard(pane, spec) {
     }
 
     const buttonRow = el("div", { class: "ctrl-row gap" });
-    const primary = el("button", { class: "button primary", type: "button", text: spec.label || "Run" });
-    buttonRow.append(primary);
+    buttonRow.append(actionButton(pane, spec.label || "Run", spec.action, spec.build, "primary"));
     if (spec.secondary) {
-        const secondary = el("button", { class: "button ghost", type: "button", text: spec.secondary.label });
-        secondary.addEventListener("click", async () => {
-            const args = spec.build ? spec.build() : {};
-            if (args === false) return;
-            await runAction(pane, spec.secondary.action, args, spec.secondary.label);
-        });
-        buttonRow.append(secondary);
+        buttonRow.append(actionButton(pane, spec.secondary.label, spec.secondary.action, spec.build, "ghost"));
     }
     card.append(buttonRow);
     return card;
@@ -505,22 +503,7 @@ function mountCards(containerId, pane, specs) {
     const container = $(containerId);
     container.replaceChildren();
     for (const spec of specs) {
-        const card = makeCard(pane, spec);
-        const primary = card.querySelector(".button.primary");
-        primary.addEventListener("click", async () => {
-            if (primary.dataset.busy) return;
-            const args = spec.build ? spec.build() : {};
-            if (args === false) return;
-            primary.dataset.busy = "1";
-            primary.disabled = true;
-            try {
-                await runAction(pane, spec.action, args, spec.label || spec.title);
-            } finally {
-                delete primary.dataset.busy;
-                primary.disabled = false;
-            }
-        });
-        container.append(card);
+        container.append(makeCard(pane, spec));
     }
 }
 
@@ -546,6 +529,65 @@ function mountEffects(containerId, pane, defs) {
     }
 }
 
+function mountAudioPane() {
+    const container = $("cards-audio");
+    container.replaceChildren();
+
+    // Playback card: sound id + Play / Pause / Stop in one row.
+    const idControl = controlText("c-audio-id", "Sound id", "", "1234567890");
+    const playbackCard = el("div", { class: "card" });
+    playbackCard.append(el("h3", { text: "Playback" }));
+    playbackCard.append(el("p", {
+        class: "hint-text",
+        text: "Paste a Roblox audio asset id (plain numbers or an rbxassetid:// link). Pause and Stop act on whatever is playing.",
+    }));
+    const controlRow = el("div", { class: "ctrl-row gap wrap" });
+    controlRow.append(idControl.node);
+    playbackCard.append(controlRow);
+
+    const buttonRow = el("div", { class: "ctrl-row gap" });
+    const playBuild = () => {
+        const assetId = idControl.get();
+        if (!assetId) {
+            toast("warn", "Missing sound id", "Enter a Roblox audio asset id first.");
+            return false;
+        }
+        return { assetId, volume: 1 };
+    };
+    buttonRow.append(actionButton("audio", "Play", "play_sound", playBuild, "primary"));
+    buttonRow.append(actionButton("audio", "Pause", "pause_sound", null, "ghost"));
+    buttonRow.append(actionButton("audio", "Stop", "stop_sound", null, "ghost"));
+    playbackCard.append(buttonRow);
+    container.append(playbackCard);
+
+    const specs = [
+        {
+            title: "Volume",
+            hint: "Volume of the sound that is currently playing (0.10 – 10.00).",
+            controls: [controlSlider("c-audio-vol", "Volume", 0.1, 10, 0.1, 1)],
+            build: () => ({ volume: parseFloat($("c-audio-vol").value) || 1 }),
+            action: "set_volume",
+            label: "Set volume",
+            secondary: { action: "restore_volume", label: "Restore" },
+        },
+        {
+            title: "Status",
+            hint: "Asks the participant what it is playing right now.",
+            action: "query_audio_status",
+            label: "Refresh status",
+        },
+        {
+            title: "Stop all",
+            hint: "Stops every CPanel sound on the participant.",
+            action: "stop_all_sounds",
+            label: "Stop all sounds",
+        },
+    ];
+    for (const spec of specs) {
+        container.append(makeCard("audio", spec));
+    }
+}
+
 function mountPanes() {
     mountCards("cards-quick", "dashboard", [
         {
@@ -558,7 +600,14 @@ function mountPanes() {
             title: "Notify",
             hint: "Shows a notification on the selected participant.",
             controls: [controlText("c-notify-msg", "Message", "hello from the web dashboard")],
-            build: () => ({ message: $("c-notify-msg").value.trim() || "hello" }),
+            build: () => {
+                const text = $("c-notify-msg").value.trim();
+                if (!text) {
+                    toast("warn", "Empty message", "Type a message to send first.");
+                    return false;
+                }
+                return { text };
+            },
             action: "notify",
             label: "Send",
         },
@@ -599,18 +648,12 @@ function mountPanes() {
         },
         {
             title: "Fling",
-            hint: "Launches the character with a strong velocity.",
+            hint: "Launches the character with a strong velocity in a randomly chosen direction.",
             controls: [
-                controlSlider("c-fling-power", "Force", 1, 10, 1, 5),
-                controlNumber("c-fling-dirx", "Direction X", 0),
-                controlNumber("c-fling-diry", "Direction Y", 1),
-                controlNumber("c-fling-dirz", "Direction Z", 0),
+                controlSlider("c-fling-power", "Power", 1, 10, 1, 5),
             ],
             build: () => ({
                 force: Math.round(parseFloat($("c-fling-power").value)) || 5,
-                x: parseFloat($("c-fling-dirx").value) || 0,
-                y: parseFloat($("c-fling-diry").value) || 0,
-                z: parseFloat($("c-fling-dirz").value) || 0,
             }),
             action: "fling",
             label: "Fling",
@@ -623,54 +666,7 @@ function mountPanes() {
         },
     ]);
 
-    mountCards("cards-audio", "audio", [
-        {
-            title: "Play / pause",
-            controls: [
-                controlSelect("c-audio-state", "State", [
-                    { value: "pause", label: "Pause" },
-                    { value: "resume", label: "Play / resume" },
-                    { value: "restart", label: "Restart" },
-                ], "pause"),
-            ],
-            build: () => ({ state: $("c-audio-state").value }),
-            action: "audio_state",
-            label: "Apply",
-        },
-        {
-            title: "Volume",
-            controls: [controlSlider("c-audio-vol", "Volume", 0, 10, 0.1, 1)],
-            build: () => ({ volume: $("c-audio-vol").value }),
-            action: "audio_volume",
-            label: "Set volume",
-        },
-        {
-            title: "Speed",
-            controls: [controlSlider("c-audio-speed", "Speed", 0.25, 4, 0.25, 1)],
-            build: () => ({ speed: $("c-audio-speed").value }),
-            action: "audio_speed",
-            label: "Set speed",
-        },
-        {
-            title: "Time position",
-            controls: [controlNumber("c-audio-pos", "Seconds", 0)],
-            build: () => ({ position: $("c-audio-pos").value }),
-            action: "audio_seek",
-            label: "Seek",
-        },
-        {
-            title: "Shuffle",
-            hint: "Replays the playlist in a random order.",
-            action: "audio_shuffle",
-            label: "Shuffle",
-        },
-        {
-            title: "Clear playlist",
-            hint: "Empties the playlist and stops playback.",
-            action: "audio_clear",
-            label: "Clear",
-        },
-    ]);
+    mountAudioPane();
 
     mountEffects("cards-visual", "visual", [
         {
